@@ -1927,72 +1927,6 @@
   
 </li>
         
-      </ul>
-    </nav>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#1" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        1. 写出单个特征的前向公式
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#2-x_j" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        2. 求均值、方差和标准差对 \(x_j\) 的偏导
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#3" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        3. 写出雅可比矩阵中的一个元素
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#4" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        4. 乘以上游梯度，把求和化简
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#5-dbeta-dgamma" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        5. 复用 dbeta 和 dgamma
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="5. 复用 dbeta 和 dgamma">
-      <ul class="md-nav__list">
-        
           <li class="md-nav__item">
   <a href="#spatial-batch-normalization" class="md-nav__link">
     <span class="md-ellipsis">
@@ -2023,6 +1957,11 @@
       
     </span>
   </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
         
@@ -2477,72 +2416,6 @@
   
 </li>
         
-      </ul>
-    </nav>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#1" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        1. 写出单个特征的前向公式
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#2-x_j" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        2. 求均值、方差和标准差对 \(x_j\) 的偏导
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#3" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        3. 写出雅可比矩阵中的一个元素
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#4" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        4. 乘以上游梯度，把求和化简
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#5-dbeta-dgamma" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        5. 复用 dbeta 和 dgamma
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="5. 复用 dbeta 和 dgamma">
-      <ul class="md-nav__list">
-        
           <li class="md-nav__item">
   <a href="#spatial-batch-normalization" class="md-nav__link">
     <span class="md-ellipsis">
@@ -2573,6 +2446,11 @@
       
     </span>
   </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
         
@@ -3769,7 +3647,7 @@ y_i &amp;= \sum_{j=1}^{D_{\mathrm{in}}} x_j w_j \\[12pt]
 <p>实际上，BN 层反向传播的梯度公式可以大幅简化，这需要比较高的注意力，而我没有。借助 AI 后，我才搞清楚这里的门道。</p>
 <details class="tip">
 <summary>化简过程</summary>
-<h2 id="1">1. 写出单个特征的前向公式</h2>
+<p><strong>1. 写出单个特征的前向公式</strong></p>
 <p>设一个 mini-batch 有 m 个样本。固定一列后，xᵢ 是这一列第 i 个样本的值，<span class="arithmatex">\(c_i\)</span> 是中心化后的值，s 是加了 eps 后的标准差。dout 对应下面的 <span class="arithmatex">\(g_i\)</span>。</p>
 <div class="arithmatex">\[\begin{aligned}
 \mu &amp;= \frac{1}{m}\sum_{k=1}^{m} x_k, \\
@@ -3790,7 +3668,7 @@ g_i &amp;= \frac{\partial L}{\partial y_i}.
 &amp;= \frac{1}{s}\sum_{k=1}^{m}c_k
 = 0.
 \end{aligned}\]</div>
-<h2 id="2-x_j">2. 求均值、方差和标准差对 <span class="arithmatex">\(x_j\)</span> 的偏导</h2>
+<p><strong>2. 求均值、方差和标准差对 <span class="arithmatex">\(x_j\)</span> 的偏导</strong></p>
 <p>改变一个 <span class="arithmatex">\(x_j\)</span>，会改变均值，因此会影响这一列的每一个 <span class="arithmatex">\(c_k\)</span>。其中 <span class="arithmatex">\(\delta_{k j}\)</span> 在 k=j 时为 1，其余时候为 0。</p>
 <div class="arithmatex">\[\begin{aligned}
 \frac{\partial\mu}{\partial x_j}
@@ -3821,7 +3699,7 @@ c_k\left(\delta_{kj}-\frac{1}{m}\right) \\[4pt]
 = \frac{1}{2s}\frac{2c_j}{m}
 = \frac{c_j}{ms}.
 \end{aligned}\]</div>
-<h2 id="3">3. 写出雅可比矩阵中的一个元素</h2>
+<p><strong>3. 写出雅可比矩阵中的一个元素</strong></p>
 <p>对 x̂ᵢ=cᵢ/s 求导。<span class="arithmatex">\(x_j\)</span> 会同时影响分子 <span class="arithmatex">\(c_i\)</span> 和分母 s。</p>
 <div class="arithmatex">\[\begin{aligned}
 \frac{\partial\hat{x}_i}{\partial x_j}
@@ -3843,7 +3721,7 @@ c_k\left(\delta_{kj}-\frac{1}{m}\right) \\[4pt]
 \delta_{ij}-\frac{1}{m}
 -\frac{\hat{x}_i\hat{x}_j}{m}
 \right).\]</div>
-<h2 id="4">4. 乘以上游梯度，把求和化简</h2>
+<p><strong>4. 乘以上游梯度，把求和化简</strong></p>
 <p>现在固定输入索引 j，遍历输出索引 i。因为 xⱼ 会通过均值和方差影响同一列的所有输出，所以每个 yᵢ 都要贡献一项。</p>
 <div class="arithmatex">\[\begin{aligned}
 \frac{\partial L}{\partial x_j}
@@ -3862,7 +3740,7 @@ c_k\left(\delta_{kj}-\frac{1}{m}\right) \\[4pt]
 \right).
 \end{aligned}\]</div>
 <p><strong>第二项中恰好有<code>beta</code>的梯度，第三项中恰好有<code>gamma</code>的梯度。</strong>对同一列的所有 j，这两个求和结果都一样，所以每列各算一次就够了。</p>
-<h2 id="5-dbeta-dgamma">5. 复用 dbeta 和 dgamma</h2>
+<p><strong>5. 复用 dbeta 和 dgamma</strong></p>
 <p>由前向的 yᵢ=γx̂ᵢ+β，直接得到</p>
 <div class="arithmatex">\[\begin{aligned}
 \frac{\partial y_i}{\partial\beta} &amp;= 1,
