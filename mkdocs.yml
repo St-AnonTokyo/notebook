@@ -35,9 +35,10 @@ nav:
       - 附录：The Math: cv/3dgs/math.md
     - Deep Learning for Computer Vision:
       - cv/dlfcv/index.md
-      - Assignment 1: cv/dlfcv/A1.md
-      - Assignment 2: cv/dlfcv/A2.md
-      - Assignment 3: cv/dlfcv/A3.md
+      - Assignment 1 Pytorch & KNN: cv/dlfcv/A1.md
+      - Assignment 2 线性分类器 & 双层神经网络: cv/dlfcv/A2.md
+      - Assignment 3 MLP & CNN: cv/dlfcv/A3.md
+      - Assignment 4 目标检测: cv/dlfcv/A4.md
   - 人工智能:
     - ai/index.md
 
