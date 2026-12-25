@@ -1882,6 +1882,45 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Faster R-CNN">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#roi-align" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        RoI Align
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#training_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Training
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#testing_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Testing
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
         
       </ul>
@@ -2259,6 +2298,45 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Faster R-CNN">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#roi-align" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        RoI Align
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#training_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Training
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#testing_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Testing
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
         
@@ -3973,8 +4051,411 @@ False Negative (FN)：预测为负, 实际判断错误
 <h4 id="train">Train</h4>
 <p>在训练集上训练 RPN， 为下一个网络打下基础。</p>
 <h3 id="faster-r-cnn">Faster R-CNN</h3>
-<p>RPN 已经为我们提供了若干预测锚框、它们和<code>GT Box</code>的<code>deltas</code>以及其中存在物体的可能性，接下来我们需要实现另一半网络，基于这些锚框给出最终的预测框以及预测类别。</p>
+<p>RPN 已经为我们提供了若干预测锚框、它们和预测框的<code>deltas</code>以及其中存在物体的可能性，也就是说，此时预测框已经给出。接下来我们需要实现另一半网络，基于这些预测框给出其预测类别。</p>
+<h4 id="roi-align">RoI Align</h4>
+<details class="note" open="open">
+<summary>RoI Align</summary>
+<p>网络给出预测框之后，Faster R-CNN 会把预测框的坐标从原始图像转换到特征图，并基于特征图上的预测框来给出预测类别。这时就出现了一个问题，框的坐标转换到特征图需要<strong>除以</strong> stride，坐标可能不再是整数倍的像素。但我们并不知道非整数坐标的值，这时我们该怎么办呢？</p>
+<p>一种方法是简单的取整，即<code>RoI Pooling</code>。</p>
+<p><img alt="roi pooling" src="../img/roi_pool.webp" /></p>
+<p>图中指出了它的两个问题，一是这样做会在特征图上遗漏/多采一些特征，二是取整这个操作并不是可微的，后续反向传播的时候也比较麻烦。</p>
+<p>一种解决方案是，我们引入<strong>双线性插值</strong>，对于非整数的格子，我们找它临近的四个像素格，根据它们的值以及相互间的距离的比例来得出这个格子的值。插值之后，我们还需要把所得的这些框调整为相同尺寸，便于后续网络处理。这种方法叫做<code>RoI Align</code>。</p>
+<p><img alt="roi align" src="../img/roi_align.webp" /></p>
+</details>
+<h4 id="training_1">Training</h4>
 <p><strong>initialization</strong></p>
+<p>首先我们要初始化这个网络。和之前的检测器很像，它首先包含一个<code>stem cnn</code>，包含若干 <code>CNN-ReLU</code> 层，对输入的特征图做一些处理。然后将它的输出展平，送到一个线性层，给出每个预测类别的得分。权重和偏置的初始化与此前一致。</p>
+<div class="language-py highlight"><table class="highlighttable"><tr><th colspan="2" class="filename"><span class="filename">_init_</span></th></tr><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-22-1"> 1</a></span>
+<span class="normal"><a href="#__codelineno-22-2"> 2</a></span>
+<span class="normal"><a href="#__codelineno-22-3"> 3</a></span>
+<span class="normal"><a href="#__codelineno-22-4"> 4</a></span>
+<span class="normal"><a href="#__codelineno-22-5"> 5</a></span>
+<span class="normal"><a href="#__codelineno-22-6"> 6</a></span>
+<span class="normal"><a href="#__codelineno-22-7"> 7</a></span>
+<span class="normal"><a href="#__codelineno-22-8"> 8</a></span>
+<span class="normal"><a href="#__codelineno-22-9"> 9</a></span>
+<span class="normal"><a href="#__codelineno-22-10">10</a></span>
+<span class="normal"><a href="#__codelineno-22-11">11</a></span>
+<span class="normal"><a href="#__codelineno-22-12">12</a></span>
+<span class="normal"><a href="#__codelineno-22-13">13</a></span>
+<span class="normal"><a href="#__codelineno-22-14">14</a></span>
+<span class="normal"><a href="#__codelineno-22-15">15</a></span>
+<span class="normal"><a href="#__codelineno-22-16">16</a></span>
+<span class="normal"><a href="#__codelineno-22-17">17</a></span>
+<span class="normal"><a href="#__codelineno-22-18">18</a></span>
+<span class="normal"><a href="#__codelineno-22-19">19</a></span>
+<span class="normal"><a href="#__codelineno-22-20">20</a></span>
+<span class="normal"><a href="#__codelineno-22-21">21</a></span>
+<span class="normal"><a href="#__codelineno-22-22">22</a></span>
+<span class="normal"><a href="#__codelineno-22-23">23</a></span>
+<span class="normal"><a href="#__codelineno-22-24">24</a></span>
+<span class="normal"><a href="#__codelineno-22-25">25</a></span>
+<span class="normal"><a href="#__codelineno-22-26">26</a></span>
+<span class="normal"><a href="#__codelineno-22-27">27</a></span>
+<span class="normal"><a href="#__codelineno-22-28">28</a></span>
+<span class="normal"><a href="#__codelineno-22-29">29</a></span>
+<span class="normal"><a href="#__codelineno-22-30">30</a></span>
+<span class="normal"><a href="#__codelineno-22-31">31</a></span>
+<span class="normal"><a href="#__codelineno-22-32">32</a></span></pre></div></td><td class="code"><div><pre><span></span><code><span id="__span-22-1"><a id="__codelineno-22-1" name="__codelineno-22-1"></a><span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span>
+</span><span id="__span-22-2"><a id="__codelineno-22-2" name="__codelineno-22-2"></a>    <span class="bp">self</span><span class="p">,</span>
+</span><span id="__span-22-3"><a id="__codelineno-22-3" name="__codelineno-22-3"></a>    <span class="n">backbone</span><span class="p">:</span> <span class="n">nn</span><span class="o">.</span><span class="n">Module</span><span class="p">,</span>
+</span><span id="__span-22-4"><a id="__codelineno-22-4" name="__codelineno-22-4"></a>    <span class="n">rpn</span><span class="p">:</span> <span class="n">nn</span><span class="o">.</span><span class="n">Module</span><span class="p">,</span>
+</span><span id="__span-22-5"><a id="__codelineno-22-5" name="__codelineno-22-5"></a>    <span class="n">stem_channels</span><span class="p">:</span> <span class="n">List</span><span class="p">[</span><span class="nb">int</span><span class="p">],</span>
+</span><span id="__span-22-6"><a id="__codelineno-22-6" name="__codelineno-22-6"></a>    <span class="n">num_classes</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
+</span><span id="__span-22-7"><a id="__codelineno-22-7" name="__codelineno-22-7"></a>    <span class="n">batch_size_per_image</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
+</span><span id="__span-22-8"><a id="__codelineno-22-8" name="__codelineno-22-8"></a>    <span class="n">roi_size</span><span class="p">:</span> <span class="n">Tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">int</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="mi">7</span><span class="p">,</span> <span class="mi">7</span><span class="p">),</span>
+</span><span id="__span-22-9"><a id="__codelineno-22-9" name="__codelineno-22-9"></a><span class="p">):</span>
+</span><span id="__span-22-10"><a id="__codelineno-22-10" name="__codelineno-22-10"></a>    <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">()</span>
+</span><span id="__span-22-11"><a id="__codelineno-22-11" name="__codelineno-22-11"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">backbone</span> <span class="o">=</span> <span class="n">backbone</span>
+</span><span id="__span-22-12"><a id="__codelineno-22-12" name="__codelineno-22-12"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">rpn</span> <span class="o">=</span> <span class="n">rpn</span>
+</span><span id="__span-22-13"><a id="__codelineno-22-13" name="__codelineno-22-13"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">num_classes</span> <span class="o">=</span> <span class="n">num_classes</span>
+</span><span id="__span-22-14"><a id="__codelineno-22-14" name="__codelineno-22-14"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">roi_size</span> <span class="o">=</span> <span class="n">roi_size</span>
+</span><span id="__span-22-15"><a id="__codelineno-22-15" name="__codelineno-22-15"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">batch_size_per_image</span> <span class="o">=</span> <span class="n">batch_size_per_image</span>
+</span><span id="__span-22-16"><a id="__codelineno-22-16" name="__codelineno-22-16"></a>
+</span><span id="__span-22-17"><a id="__codelineno-22-17" name="__codelineno-22-17"></a>    <span class="n">cls_pred</span> <span class="o">=</span> <span class="p">[]</span>
+</span><span id="__span-22-18"><a id="__codelineno-22-18" name="__codelineno-22-18"></a>
+</span><span id="__span-22-19"><a id="__codelineno-22-19" name="__codelineno-22-19"></a>    <span class="n">in_channel</span><span class="o">=</span><span class="n">backbone</span><span class="o">.</span><span class="n">out_channels</span>
+</span><span id="__span-22-20"><a id="__codelineno-22-20" name="__codelineno-22-20"></a>    <span class="k">for</span> <span class="n">stem_channel</span> <span class="ow">in</span> <span class="n">stem_channels</span><span class="p">:</span>
+</span><span id="__span-22-21"><a id="__codelineno-22-21" name="__codelineno-22-21"></a>        <span class="n">conv</span><span class="o">=</span><span class="n">nn</span><span class="o">.</span><span class="n">Conv2d</span><span class="p">(</span><span class="n">in_channel</span><span class="p">,</span><span class="n">stem_channel</span><span class="p">,</span><span class="mi">3</span><span class="p">,</span><span class="mi">1</span><span class="p">,</span><span class="mi">1</span><span class="p">)</span>
+</span><span id="__span-22-22"><a id="__codelineno-22-22" name="__codelineno-22-22"></a>        <span class="n">nn</span><span class="o">.</span><span class="n">init</span><span class="o">.</span><span class="n">normal_</span><span class="p">(</span><span class="n">conv</span><span class="o">.</span><span class="n">weight</span><span class="p">,</span><span class="mi">0</span><span class="p">,</span><span class="mf">0.01</span><span class="p">)</span>
+</span><span id="__span-22-23"><a id="__codelineno-22-23" name="__codelineno-22-23"></a>        <span class="n">nn</span><span class="o">.</span><span class="n">init</span><span class="o">.</span><span class="n">zeros_</span><span class="p">(</span><span class="n">conv</span><span class="o">.</span><span class="n">bias</span><span class="p">)</span>
+</span><span id="__span-22-24"><a id="__codelineno-22-24" name="__codelineno-22-24"></a>        <span class="n">cls_pred</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">conv</span><span class="p">)</span>
+</span><span id="__span-22-25"><a id="__codelineno-22-25" name="__codelineno-22-25"></a>        <span class="n">cls_pred</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">nn</span><span class="o">.</span><span class="n">ReLU</span><span class="p">())</span>
+</span><span id="__span-22-26"><a id="__codelineno-22-26" name="__codelineno-22-26"></a>        <span class="n">in_channel</span><span class="o">=</span><span class="n">stem_channel</span>
+</span><span id="__span-22-27"><a id="__codelineno-22-27" name="__codelineno-22-27"></a>
+</span><span id="__span-22-28"><a id="__codelineno-22-28" name="__codelineno-22-28"></a>    <span class="n">cls_pred</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">nn</span><span class="o">.</span><span class="n">Flatten</span><span class="p">())</span>
+</span><span id="__span-22-29"><a id="__codelineno-22-29" name="__codelineno-22-29"></a>    <span class="n">input_size</span><span class="o">=</span><span class="n">in_channel</span><span class="o">*</span><span class="n">roi_size</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">*</span><span class="n">roi_size</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
+</span><span id="__span-22-30"><a id="__codelineno-22-30" name="__codelineno-22-30"></a>    <span class="n">cls_pred</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">nn</span><span class="o">.</span><span class="n">Linear</span><span class="p">(</span><span class="n">input_size</span><span class="p">,</span><span class="n">num_classes</span><span class="o">+</span><span class="mi">1</span><span class="p">))</span>
+</span><span id="__span-22-31"><a id="__codelineno-22-31" name="__codelineno-22-31"></a>
+</span><span id="__span-22-32"><a id="__codelineno-22-32" name="__codelineno-22-32"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">cls_pred</span> <span class="o">=</span> <span class="n">nn</span><span class="o">.</span><span class="n">Sequential</span><span class="p">(</span><span class="o">*</span><span class="n">cls_pred</span><span class="p">)</span>
+</span></code></pre></div></td></tr></table></div>
+<p>注意，<code>roi align</code>的<code>size</code>指的是统一的最终预测框的宽高，我们需要用它来算线性层的输入张量的大小。</p>
+<p><strong>forward</strong></p>
+<p>接下来就是前向过程，把上述所有流程串联起来，集成必要的辅助函数。除了将 RPN 的预测框与 GT Box 配对，算出 <code>objectness</code> 和 <code>box regression</code>的 Loss，还要把RPN输出的预测框以及特征图经过<code>RoI Align</code>得到统一尺寸的特征框，送给第二层网络来预测类别得分，进而算出<code>class</code>的 Loss。</p>
+<div class="language-py highlight"><table class="highlighttable"><tr><th colspan="2" class="filename"><span class="filename">forward</span></th></tr><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-23-1">  1</a></span>
+<span class="normal"><a href="#__codelineno-23-2">  2</a></span>
+<span class="normal"><a href="#__codelineno-23-3">  3</a></span>
+<span class="normal"><a href="#__codelineno-23-4">  4</a></span>
+<span class="normal"><a href="#__codelineno-23-5">  5</a></span>
+<span class="normal"><a href="#__codelineno-23-6">  6</a></span>
+<span class="normal"><a href="#__codelineno-23-7">  7</a></span>
+<span class="normal"><a href="#__codelineno-23-8">  8</a></span>
+<span class="normal"><a href="#__codelineno-23-9">  9</a></span>
+<span class="normal"><a href="#__codelineno-23-10"> 10</a></span>
+<span class="normal"><a href="#__codelineno-23-11"> 11</a></span>
+<span class="normal"><a href="#__codelineno-23-12"> 12</a></span>
+<span class="normal"><a href="#__codelineno-23-13"> 13</a></span>
+<span class="normal"><a href="#__codelineno-23-14"> 14</a></span>
+<span class="normal"><a href="#__codelineno-23-15"> 15</a></span>
+<span class="normal"><a href="#__codelineno-23-16"> 16</a></span>
+<span class="normal"><a href="#__codelineno-23-17"> 17</a></span>
+<span class="normal"><a href="#__codelineno-23-18"> 18</a></span>
+<span class="normal"><a href="#__codelineno-23-19"> 19</a></span>
+<span class="normal"><a href="#__codelineno-23-20"> 20</a></span>
+<span class="normal"><a href="#__codelineno-23-21"> 21</a></span>
+<span class="normal"><a href="#__codelineno-23-22"> 22</a></span>
+<span class="normal"><a href="#__codelineno-23-23"> 23</a></span>
+<span class="normal"><a href="#__codelineno-23-24"> 24</a></span>
+<span class="normal"><a href="#__codelineno-23-25"> 25</a></span>
+<span class="normal"><a href="#__codelineno-23-26"> 26</a></span>
+<span class="normal"><a href="#__codelineno-23-27"> 27</a></span>
+<span class="normal"><a href="#__codelineno-23-28"> 28</a></span>
+<span class="normal"><a href="#__codelineno-23-29"> 29</a></span>
+<span class="normal"><a href="#__codelineno-23-30"> 30</a></span>
+<span class="normal"><a href="#__codelineno-23-31"> 31</a></span>
+<span class="normal"><a href="#__codelineno-23-32"> 32</a></span>
+<span class="normal"><a href="#__codelineno-23-33"> 33</a></span>
+<span class="normal"><a href="#__codelineno-23-34"> 34</a></span>
+<span class="normal"><a href="#__codelineno-23-35"> 35</a></span>
+<span class="normal"><a href="#__codelineno-23-36"> 36</a></span>
+<span class="normal"><a href="#__codelineno-23-37"> 37</a></span>
+<span class="normal"><a href="#__codelineno-23-38"> 38</a></span>
+<span class="normal"><a href="#__codelineno-23-39"> 39</a></span>
+<span class="normal"><a href="#__codelineno-23-40"> 40</a></span>
+<span class="normal"><a href="#__codelineno-23-41"> 41</a></span>
+<span class="normal"><a href="#__codelineno-23-42"> 42</a></span>
+<span class="normal"><a href="#__codelineno-23-43"> 43</a></span>
+<span class="normal"><a href="#__codelineno-23-44"> 44</a></span>
+<span class="normal"><a href="#__codelineno-23-45"> 45</a></span>
+<span class="normal"><a href="#__codelineno-23-46"> 46</a></span>
+<span class="normal"><a href="#__codelineno-23-47"> 47</a></span>
+<span class="normal"><a href="#__codelineno-23-48"> 48</a></span>
+<span class="normal"><a href="#__codelineno-23-49"> 49</a></span>
+<span class="normal"><a href="#__codelineno-23-50"> 50</a></span>
+<span class="normal"><a href="#__codelineno-23-51"> 51</a></span>
+<span class="normal"><a href="#__codelineno-23-52"> 52</a></span>
+<span class="normal"><a href="#__codelineno-23-53"> 53</a></span>
+<span class="normal"><a href="#__codelineno-23-54"> 54</a></span>
+<span class="normal"><a href="#__codelineno-23-55"> 55</a></span>
+<span class="normal"><a href="#__codelineno-23-56"> 56</a></span>
+<span class="normal"><a href="#__codelineno-23-57"> 57</a></span>
+<span class="normal"><a href="#__codelineno-23-58"> 58</a></span>
+<span class="normal"><a href="#__codelineno-23-59"> 59</a></span>
+<span class="normal"><a href="#__codelineno-23-60"> 60</a></span>
+<span class="normal"><a href="#__codelineno-23-61"> 61</a></span>
+<span class="normal"><a href="#__codelineno-23-62"> 62</a></span>
+<span class="normal"><a href="#__codelineno-23-63"> 63</a></span>
+<span class="normal"><a href="#__codelineno-23-64"> 64</a></span>
+<span class="normal"><a href="#__codelineno-23-65"> 65</a></span>
+<span class="normal"><a href="#__codelineno-23-66"> 66</a></span>
+<span class="normal"><a href="#__codelineno-23-67"> 67</a></span>
+<span class="normal"><a href="#__codelineno-23-68"> 68</a></span>
+<span class="normal"><a href="#__codelineno-23-69"> 69</a></span>
+<span class="normal"><a href="#__codelineno-23-70"> 70</a></span>
+<span class="normal"><a href="#__codelineno-23-71"> 71</a></span>
+<span class="normal"><a href="#__codelineno-23-72"> 72</a></span>
+<span class="normal"><a href="#__codelineno-23-73"> 73</a></span>
+<span class="normal"><a href="#__codelineno-23-74"> 74</a></span>
+<span class="normal"><a href="#__codelineno-23-75"> 75</a></span>
+<span class="normal"><a href="#__codelineno-23-76"> 76</a></span>
+<span class="normal"><a href="#__codelineno-23-77"> 77</a></span>
+<span class="normal"><a href="#__codelineno-23-78"> 78</a></span>
+<span class="normal"><a href="#__codelineno-23-79"> 79</a></span>
+<span class="normal"><a href="#__codelineno-23-80"> 80</a></span>
+<span class="normal"><a href="#__codelineno-23-81"> 81</a></span>
+<span class="normal"><a href="#__codelineno-23-82"> 82</a></span>
+<span class="normal"><a href="#__codelineno-23-83"> 83</a></span>
+<span class="normal"><a href="#__codelineno-23-84"> 84</a></span>
+<span class="normal"><a href="#__codelineno-23-85"> 85</a></span>
+<span class="normal"><a href="#__codelineno-23-86"> 86</a></span>
+<span class="normal"><a href="#__codelineno-23-87"> 87</a></span>
+<span class="normal"><a href="#__codelineno-23-88"> 88</a></span>
+<span class="normal"><a href="#__codelineno-23-89"> 89</a></span>
+<span class="normal"><a href="#__codelineno-23-90"> 90</a></span>
+<span class="normal"><a href="#__codelineno-23-91"> 91</a></span>
+<span class="normal"><a href="#__codelineno-23-92"> 92</a></span>
+<span class="normal"><a href="#__codelineno-23-93"> 93</a></span>
+<span class="normal"><a href="#__codelineno-23-94"> 94</a></span>
+<span class="normal"><a href="#__codelineno-23-95"> 95</a></span>
+<span class="normal"><a href="#__codelineno-23-96"> 96</a></span>
+<span class="normal"><a href="#__codelineno-23-97"> 97</a></span>
+<span class="normal"><a href="#__codelineno-23-98"> 98</a></span>
+<span class="normal"><a href="#__codelineno-23-99"> 99</a></span>
+<span class="normal"><a href="#__codelineno-23-100">100</a></span>
+<span class="normal"><a href="#__codelineno-23-101">101</a></span>
+<span class="normal"><a href="#__codelineno-23-102">102</a></span>
+<span class="normal"><a href="#__codelineno-23-103">103</a></span>
+<span class="normal"><a href="#__codelineno-23-104">104</a></span>
+<span class="normal"><a href="#__codelineno-23-105">105</a></span>
+<span class="normal"><a href="#__codelineno-23-106">106</a></span>
+<span class="normal"><a href="#__codelineno-23-107">107</a></span>
+<span class="normal"><a href="#__codelineno-23-108">108</a></span>
+<span class="normal"><a href="#__codelineno-23-109">109</a></span>
+<span class="normal"><a href="#__codelineno-23-110">110</a></span>
+<span class="normal"><a href="#__codelineno-23-111">111</a></span>
+<span class="normal"><a href="#__codelineno-23-112">112</a></span>
+<span class="normal"><a href="#__codelineno-23-113">113</a></span></pre></div></td><td class="code"><div><pre><span></span><code><span id="__span-23-1"><a id="__codelineno-23-1" name="__codelineno-23-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">forward</span><span class="p">(</span>
+</span><span id="__span-23-2"><a id="__codelineno-23-2" name="__codelineno-23-2"></a>    <span class="bp">self</span><span class="p">,</span>
+</span><span id="__span-23-3"><a id="__codelineno-23-3" name="__codelineno-23-3"></a>    <span class="n">images</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
+</span><span id="__span-23-4"><a id="__codelineno-23-4" name="__codelineno-23-4"></a>    <span class="n">gt_boxes</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="__span-23-5"><a id="__codelineno-23-5" name="__codelineno-23-5"></a>    <span class="n">test_score_thresh</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="__span-23-6"><a id="__codelineno-23-6" name="__codelineno-23-6"></a>    <span class="n">test_nms_thresh</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+</span><span id="__span-23-7"><a id="__codelineno-23-7" name="__codelineno-23-7"></a><span class="p">):</span>
+</span><span id="__span-23-8"><a id="__codelineno-23-8" name="__codelineno-23-8"></a><span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+</span><span id="__span-23-9"><a id="__codelineno-23-9" name="__codelineno-23-9"></a><span class="sd">    See documentation of `FCOS.forward` for more details.</span>
+</span><span id="__span-23-10"><a id="__codelineno-23-10" name="__codelineno-23-10"></a><span class="sd">    &quot;&quot;&quot;</span>
+</span><span id="__span-23-11"><a id="__codelineno-23-11" name="__codelineno-23-11"></a>
+</span><span id="__span-23-12"><a id="__codelineno-23-12" name="__codelineno-23-12"></a>    <span class="n">feats_per_fpn_level</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">backbone</span><span class="p">(</span><span class="n">images</span><span class="p">)</span>
+</span><span id="__span-23-13"><a id="__codelineno-23-13" name="__codelineno-23-13"></a>    <span class="n">output_dict</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">rpn</span><span class="p">(</span>
+</span><span id="__span-23-14"><a id="__codelineno-23-14" name="__codelineno-23-14"></a>        <span class="n">feats_per_fpn_level</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">backbone</span><span class="o">.</span><span class="n">fpn_strides</span><span class="p">,</span> <span class="n">gt_boxes</span>
+</span><span id="__span-23-15"><a id="__codelineno-23-15" name="__codelineno-23-15"></a>    <span class="p">)</span>
+</span><span id="__span-23-16"><a id="__codelineno-23-16" name="__codelineno-23-16"></a>    <span class="n">proposals_per_fpn_level</span> <span class="o">=</span> <span class="n">output_dict</span><span class="p">[</span><span class="s2">&quot;proposals&quot;</span><span class="p">]</span>
+</span><span id="__span-23-17"><a id="__codelineno-23-17" name="__codelineno-23-17"></a>
+</span><span id="__span-23-18"><a id="__codelineno-23-18" name="__codelineno-23-18"></a>    <span class="c1"># Mix GT boxes with proposals. This is necessary to stabilize training</span>
+</span><span id="__span-23-19"><a id="__codelineno-23-19" name="__codelineno-23-19"></a>    <span class="c1"># since RPN proposals may be bad during first few iterations. Also, why</span>
+</span><span id="__span-23-20"><a id="__codelineno-23-20" name="__codelineno-23-20"></a>    <span class="c1"># waste good supervisory signal from GT boxes, for second-stage?</span>
+</span><span id="__span-23-21"><a id="__codelineno-23-21" name="__codelineno-23-21"></a>    <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">training</span><span class="p">:</span>
+</span><span id="__span-23-22"><a id="__codelineno-23-22" name="__codelineno-23-22"></a>        <span class="n">proposals_per_fpn_level</span> <span class="o">=</span> <span class="n">mix_gt_with_proposals</span><span class="p">(</span>
+</span><span id="__span-23-23"><a id="__codelineno-23-23" name="__codelineno-23-23"></a>            <span class="n">proposals_per_fpn_level</span><span class="p">,</span> <span class="n">gt_boxes</span>
+</span><span id="__span-23-24"><a id="__codelineno-23-24" name="__codelineno-23-24"></a>        <span class="p">)</span>
+</span><span id="__span-23-25"><a id="__codelineno-23-25" name="__codelineno-23-25"></a>
+</span><span id="__span-23-26"><a id="__codelineno-23-26" name="__codelineno-23-26"></a>    <span class="c1"># Get batch size from FPN feats:</span>
+</span><span id="__span-23-27"><a id="__codelineno-23-27" name="__codelineno-23-27"></a>    <span class="n">num_images</span> <span class="o">=</span> <span class="n">feats_per_fpn_level</span><span class="p">[</span><span class="s2">&quot;p3&quot;</span><span class="p">]</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+</span><span id="__span-23-28"><a id="__codelineno-23-28" name="__codelineno-23-28"></a>
+</span><span id="__span-23-29"><a id="__codelineno-23-29" name="__codelineno-23-29"></a>    <span class="c1"># Perform RoI-align using FPN features and proposal boxes.</span>
+</span><span id="__span-23-30"><a id="__codelineno-23-30" name="__codelineno-23-30"></a>    <span class="n">roi_feats_per_fpn_level</span> <span class="o">=</span> <span class="p">{</span>
+</span><span id="__span-23-31"><a id="__codelineno-23-31" name="__codelineno-23-31"></a>        <span class="n">level_name</span><span class="p">:</span> <span class="kc">None</span> <span class="k">for</span> <span class="n">level_name</span> <span class="ow">in</span> <span class="n">feats_per_fpn_level</span><span class="o">.</span><span class="n">keys</span><span class="p">()</span>
+</span><span id="__span-23-32"><a id="__codelineno-23-32" name="__codelineno-23-32"></a>    <span class="p">}</span>
+</span><span id="__span-23-33"><a id="__codelineno-23-33" name="__codelineno-23-33"></a>    <span class="c1"># Get RPN proposals from all levels.</span>
+</span><span id="__span-23-34"><a id="__codelineno-23-34" name="__codelineno-23-34"></a>    <span class="k">for</span> <span class="n">level_name</span> <span class="ow">in</span> <span class="n">feats_per_fpn_level</span><span class="o">.</span><span class="n">keys</span><span class="p">():</span>
+</span><span id="__span-23-35"><a id="__codelineno-23-35" name="__codelineno-23-35"></a>        <span class="c1">##################################################################</span>
+</span><span id="__span-23-36"><a id="__codelineno-23-36" name="__codelineno-23-36"></a>        <span class="c1"># TODO: Call `torchvision.ops.roi_align`. See its documentation to</span>
+</span><span id="__span-23-37"><a id="__codelineno-23-37" name="__codelineno-23-37"></a>        <span class="c1"># properly format input arguments. Use `aligned=True`</span>
+</span><span id="__span-23-38"><a id="__codelineno-23-38" name="__codelineno-23-38"></a>        <span class="c1">##################################################################</span>
+</span><span id="__span-23-39"><a id="__codelineno-23-39" name="__codelineno-23-39"></a>        <span class="n">level_feats</span> <span class="o">=</span> <span class="n">feats_per_fpn_level</span><span class="p">[</span><span class="n">level_name</span><span class="p">]</span>
+</span><span id="__span-23-40"><a id="__codelineno-23-40" name="__codelineno-23-40"></a>        <span class="n">level_props</span> <span class="o">=</span> <span class="n">output_dict</span><span class="p">[</span><span class="s2">&quot;proposals&quot;</span><span class="p">][</span><span class="n">level_name</span><span class="p">]</span>
+</span><span id="__span-23-41"><a id="__codelineno-23-41" name="__codelineno-23-41"></a>        <span class="n">level_stride</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">backbone</span><span class="o">.</span><span class="n">fpn_strides</span><span class="p">[</span><span class="n">level_name</span><span class="p">]</span>
+</span><span id="__span-23-42"><a id="__codelineno-23-42" name="__codelineno-23-42"></a>
+</span><span id="__span-23-43"><a id="__codelineno-23-43" name="__codelineno-23-43"></a>        <span class="n">roi_feats</span><span class="o">=</span><span class="n">torchvision</span><span class="o">.</span><span class="n">ops</span><span class="o">.</span><span class="n">roi_align</span><span class="p">(</span><span class="n">level_feats</span><span class="p">,</span><span class="n">level_props</span><span class="p">,</span><span class="bp">self</span><span class="o">.</span><span class="n">roi_size</span><span class="p">,</span><span class="mi">1</span><span class="o">/</span><span class="n">level_stride</span><span class="p">,</span><span class="n">aligned</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</span><span id="__span-23-44"><a id="__codelineno-23-44" name="__codelineno-23-44"></a>
+</span><span id="__span-23-45"><a id="__codelineno-23-45" name="__codelineno-23-45"></a>        <span class="n">roi_feats_per_fpn_level</span><span class="p">[</span><span class="n">level_name</span><span class="p">]</span> <span class="o">=</span> <span class="n">roi_feats</span>
+</span><span id="__span-23-46"><a id="__codelineno-23-46" name="__codelineno-23-46"></a>
+</span><span id="__span-23-47"><a id="__codelineno-23-47" name="__codelineno-23-47"></a>    <span class="c1"># Combine ROI feats across FPN levels, do the same with proposals.</span>
+</span><span id="__span-23-48"><a id="__codelineno-23-48" name="__codelineno-23-48"></a>    <span class="c1"># shape: (batch_size * total_proposals, fpn_channels, roi_h, roi_w)</span>
+</span><span id="__span-23-49"><a id="__codelineno-23-49" name="__codelineno-23-49"></a>    <span class="n">roi_feats</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_cat_across_fpn_levels</span><span class="p">(</span><span class="n">roi_feats_per_fpn_level</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+</span><span id="__span-23-50"><a id="__codelineno-23-50" name="__codelineno-23-50"></a>
+</span><span id="__span-23-51"><a id="__codelineno-23-51" name="__codelineno-23-51"></a>    <span class="c1"># Obtain classification logits for all ROI features.</span>
+</span><span id="__span-23-52"><a id="__codelineno-23-52" name="__codelineno-23-52"></a>    <span class="c1"># shape: (batch_size * total_proposals, num_classes)</span>
+</span><span id="__span-23-53"><a id="__codelineno-23-53" name="__codelineno-23-53"></a>    <span class="n">pred_cls_logits</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">cls_pred</span><span class="p">(</span><span class="n">roi_feats</span><span class="p">)</span>
+</span><span id="__span-23-54"><a id="__codelineno-23-54" name="__codelineno-23-54"></a>
+</span><span id="__span-23-55"><a id="__codelineno-23-55" name="__codelineno-23-55"></a>    <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">training</span><span class="p">:</span>
+</span><span id="__span-23-56"><a id="__codelineno-23-56" name="__codelineno-23-56"></a>        <span class="c1"># During inference, just go to this method and skip rest of the</span>
+</span><span id="__span-23-57"><a id="__codelineno-23-57" name="__codelineno-23-57"></a>        <span class="c1"># forward pass. Batch size must be 1!</span>
+</span><span id="__span-23-58"><a id="__codelineno-23-58" name="__codelineno-23-58"></a>        <span class="c1"># fmt: off</span>
+</span><span id="__span-23-59"><a id="__codelineno-23-59" name="__codelineno-23-59"></a>        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">inference</span><span class="p">(</span>
+</span><span id="__span-23-60"><a id="__codelineno-23-60" name="__codelineno-23-60"></a>            <span class="n">images</span><span class="p">,</span>
+</span><span id="__span-23-61"><a id="__codelineno-23-61" name="__codelineno-23-61"></a>            <span class="n">proposals_per_fpn_level</span><span class="p">,</span>
+</span><span id="__span-23-62"><a id="__codelineno-23-62" name="__codelineno-23-62"></a>            <span class="n">pred_cls_logits</span><span class="p">,</span>
+</span><span id="__span-23-63"><a id="__codelineno-23-63" name="__codelineno-23-63"></a>            <span class="n">test_score_thresh</span><span class="o">=</span><span class="n">test_score_thresh</span><span class="p">,</span>
+</span><span id="__span-23-64"><a id="__codelineno-23-64" name="__codelineno-23-64"></a>            <span class="n">test_nms_thresh</span><span class="o">=</span><span class="n">test_nms_thresh</span><span class="p">,</span>
+</span><span id="__span-23-65"><a id="__codelineno-23-65" name="__codelineno-23-65"></a>        <span class="p">)</span>
+</span><span id="__span-23-66"><a id="__codelineno-23-66" name="__codelineno-23-66"></a>        <span class="c1"># fmt: on</span>
+</span><span id="__span-23-67"><a id="__codelineno-23-67" name="__codelineno-23-67"></a>
+</span><span id="__span-23-68"><a id="__codelineno-23-68" name="__codelineno-23-68"></a>    <span class="c1">######################################################################</span>
+</span><span id="__span-23-69"><a id="__codelineno-23-69" name="__codelineno-23-69"></a>    <span class="c1"># Match the RPN proposals with provided GT boxes and append to</span>
+</span><span id="__span-23-70"><a id="__codelineno-23-70" name="__codelineno-23-70"></a>    <span class="c1"># `matched_gt_boxes`. Use `rcnn_match_anchors_to_gt` with IoU threshold</span>
+</span><span id="__span-23-71"><a id="__codelineno-23-71" name="__codelineno-23-71"></a>    <span class="c1"># such that IoU &gt; 0.5 is foreground, otherwise background.</span>
+</span><span id="__span-23-72"><a id="__codelineno-23-72" name="__codelineno-23-72"></a>    <span class="c1"># There are no neutral proposals in second-stage.</span>
+</span><span id="__span-23-73"><a id="__codelineno-23-73" name="__codelineno-23-73"></a>    <span class="c1">######################################################################</span>
+</span><span id="__span-23-74"><a id="__codelineno-23-74" name="__codelineno-23-74"></a>    <span class="n">matched_gt_boxes</span> <span class="o">=</span> <span class="p">[]</span>
+</span><span id="__span-23-75"><a id="__codelineno-23-75" name="__codelineno-23-75"></a>    <span class="c1"># Match the order of the RoI features: FPN level, then image.</span>
+</span><span id="__span-23-76"><a id="__codelineno-23-76" name="__codelineno-23-76"></a>    <span class="k">for</span> <span class="n">level_name</span> <span class="ow">in</span> <span class="n">roi_feats_per_fpn_level</span><span class="p">:</span>
+</span><span id="__span-23-77"><a id="__codelineno-23-77" name="__codelineno-23-77"></a>        <span class="k">for</span> <span class="n">_idx</span><span class="p">,</span> <span class="n">proposals_per_image</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">proposals_per_fpn_level</span><span class="p">[</span><span class="n">level_name</span><span class="p">]):</span>
+</span><span id="__span-23-78"><a id="__codelineno-23-78" name="__codelineno-23-78"></a>            <span class="n">gt_boxes_per_image</span> <span class="o">=</span> <span class="n">gt_boxes</span><span class="p">[</span><span class="n">_idx</span><span class="p">]</span>
+</span><span id="__span-23-79"><a id="__codelineno-23-79" name="__codelineno-23-79"></a>            <span class="n">matched_gt_boxes</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+</span><span id="__span-23-80"><a id="__codelineno-23-80" name="__codelineno-23-80"></a>                <span class="n">rcnn_match_anchors_to_gt</span><span class="p">(</span><span class="n">proposals_per_image</span><span class="p">,</span> <span class="n">gt_boxes_per_image</span><span class="p">,</span> <span class="p">(</span><span class="mf">0.5</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">))</span>
+</span><span id="__span-23-81"><a id="__codelineno-23-81" name="__codelineno-23-81"></a>            <span class="p">)</span>
+</span><span id="__span-23-82"><a id="__codelineno-23-82" name="__codelineno-23-82"></a>    <span class="c1"># Combine predictions and GT from across all FPN levels.</span>
+</span><span id="__span-23-83"><a id="__codelineno-23-83" name="__codelineno-23-83"></a>    <span class="n">matched_gt_boxes</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">(</span><span class="n">matched_gt_boxes</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+</span><span id="__span-23-84"><a id="__codelineno-23-84" name="__codelineno-23-84"></a>
+</span><span id="__span-23-85"><a id="__codelineno-23-85" name="__codelineno-23-85"></a>    <span class="c1">######################################################################</span>
+</span><span id="__span-23-86"><a id="__codelineno-23-86" name="__codelineno-23-86"></a>    <span class="c1"># TODO: Train the classifier head. Perform these steps in order:</span>
+</span><span id="__span-23-87"><a id="__codelineno-23-87" name="__codelineno-23-87"></a>    <span class="c1">#   1. Sample a few RPN proposals, like you sampled 50-50% anchor boxes</span>
+</span><span id="__span-23-88"><a id="__codelineno-23-88" name="__codelineno-23-88"></a>    <span class="c1">#      to train RPN objectness classifier. However this time, sample</span>
+</span><span id="__span-23-89"><a id="__codelineno-23-89" name="__codelineno-23-89"></a>    <span class="c1">#      such that ~25% RPN proposals are foreground, and the rest are</span>
+</span><span id="__span-23-90"><a id="__codelineno-23-90" name="__codelineno-23-90"></a>    <span class="c1">#      background. Faster R-CNN performed such weighted sampling to</span>
+</span><span id="__span-23-91"><a id="__codelineno-23-91" name="__codelineno-23-91"></a>    <span class="c1">#      deal with class imbalance, before Focal Loss was published.</span>
+</span><span id="__span-23-92"><a id="__codelineno-23-92" name="__codelineno-23-92"></a>    <span class="c1">#</span>
+</span><span id="__span-23-93"><a id="__codelineno-23-93" name="__codelineno-23-93"></a>    <span class="c1">#   2. Use these indices to get GT class labels from `matched_gt_boxes`</span>
+</span><span id="__span-23-94"><a id="__codelineno-23-94" name="__codelineno-23-94"></a>    <span class="c1">#      and obtain the corresponding logits predicted by classifier.</span>
+</span><span id="__span-23-95"><a id="__codelineno-23-95" name="__codelineno-23-95"></a>    <span class="c1">#</span>
+</span><span id="__span-23-96"><a id="__codelineno-23-96" name="__codelineno-23-96"></a>    <span class="c1">#   3. Compute cross entropy loss - use `F.cross_entropy`, see its API</span>
+</span><span id="__span-23-97"><a id="__codelineno-23-97" name="__codelineno-23-97"></a>    <span class="c1">#      documentation on PyTorch website. Since background ID = -1, you</span>
+</span><span id="__span-23-98"><a id="__codelineno-23-98" name="__codelineno-23-98"></a>    <span class="c1">#      may shift class labels by +1 such that background ID = 0 and</span>
+</span><span id="__span-23-99"><a id="__codelineno-23-99" name="__codelineno-23-99"></a>    <span class="c1">#      other VC classes have IDs (1-20). Make sure to reverse shift</span>
+</span><span id="__span-23-100"><a id="__codelineno-23-100" name="__codelineno-23-100"></a>    <span class="c1">#      this during inference, so that model predicts VOC IDs (0-19).</span>
+</span><span id="__span-23-101"><a id="__codelineno-23-101" name="__codelineno-23-101"></a>    <span class="c1">######################################################################</span>
+</span><span id="__span-23-102"><a id="__codelineno-23-102" name="__codelineno-23-102"></a>    <span class="n">loss_cls</span> <span class="o">=</span> <span class="kc">None</span>
+</span><span id="__span-23-103"><a id="__codelineno-23-103" name="__codelineno-23-103"></a>
+</span><span id="__span-23-104"><a id="__codelineno-23-104" name="__codelineno-23-104"></a>    <span class="n">fg_idx</span><span class="p">,</span><span class="n">bg_idx</span><span class="o">=</span><span class="n">sample_rpn_training</span><span class="p">(</span><span class="n">matched_gt_boxes</span><span class="p">,</span><span class="bp">self</span><span class="o">.</span><span class="n">batch_size_per_image</span><span class="o">*</span><span class="n">num_images</span><span class="p">,</span><span class="mf">0.25</span><span class="p">)</span>
+</span><span id="__span-23-105"><a id="__codelineno-23-105" name="__codelineno-23-105"></a>    <span class="n">pred</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">((</span><span class="n">pred_cls_logits</span><span class="p">[</span><span class="n">fg_idx</span><span class="p">,:],</span><span class="n">pred_cls_logits</span><span class="p">[</span><span class="n">bg_idx</span><span class="p">,:]),</span><span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+</span><span id="__span-23-106"><a id="__codelineno-23-106" name="__codelineno-23-106"></a>    <span class="n">targ_idx</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">((</span><span class="n">matched_gt_boxes</span><span class="p">[</span><span class="n">fg_idx</span><span class="p">,</span><span class="mi">4</span><span class="p">],</span><span class="n">matched_gt_boxes</span><span class="p">[</span><span class="n">bg_idx</span><span class="p">,</span><span class="mi">4</span><span class="p">]),</span><span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span><span class="o">+</span><span class="mi">1</span>
+</span><span id="__span-23-107"><a id="__codelineno-23-107" name="__codelineno-23-107"></a>    <span class="n">loss_cls</span><span class="o">=</span><span class="n">F</span><span class="o">.</span><span class="n">cross_entropy</span><span class="p">(</span><span class="n">pred</span><span class="p">,</span><span class="n">targ_idx</span><span class="o">.</span><span class="n">long</span><span class="p">(),</span><span class="n">reduction</span><span class="o">=</span><span class="s2">&quot;mean&quot;</span><span class="p">)</span>
+</span><span id="__span-23-108"><a id="__codelineno-23-108" name="__codelineno-23-108"></a>
+</span><span id="__span-23-109"><a id="__codelineno-23-109" name="__codelineno-23-109"></a>    <span class="k">return</span> <span class="p">{</span>
+</span><span id="__span-23-110"><a id="__codelineno-23-110" name="__codelineno-23-110"></a>        <span class="s2">&quot;loss_rpn_obj&quot;</span><span class="p">:</span> <span class="n">output_dict</span><span class="p">[</span><span class="s2">&quot;loss_rpn_obj&quot;</span><span class="p">],</span>
+</span><span id="__span-23-111"><a id="__codelineno-23-111" name="__codelineno-23-111"></a>        <span class="s2">&quot;loss_rpn_box&quot;</span><span class="p">:</span> <span class="n">output_dict</span><span class="p">[</span><span class="s2">&quot;loss_rpn_box&quot;</span><span class="p">],</span>
+</span><span id="__span-23-112"><a id="__codelineno-23-112" name="__codelineno-23-112"></a>        <span class="s2">&quot;loss_cls&quot;</span><span class="p">:</span> <span class="n">loss_cls</span><span class="p">,</span>
+</span><span id="__span-23-113"><a id="__codelineno-23-113" name="__codelineno-23-113"></a>    <span class="p">}</span>
+</span></code></pre></div></td></tr></table></div>
+<p><strong>inference</strong></p>
+<p>我们还需实现查询的功能，如果不处于训练状态，Faster R-CNN 就会从<code>forward</code>跳到这里，对单张图片给出目标检测结果。这需要我们对所有预测框基于类别得分进行一些筛选，如下面代码的注释所言。</p>
+<div class="language-py highlight"><table class="highlighttable"><tr><th colspan="2" class="filename"><span class="filename">inference</span></th></tr><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#__codelineno-24-1"> 1</a></span>
+<span class="normal"><a href="#__codelineno-24-2"> 2</a></span>
+<span class="normal"><a href="#__codelineno-24-3"> 3</a></span>
+<span class="normal"><a href="#__codelineno-24-4"> 4</a></span>
+<span class="normal"><a href="#__codelineno-24-5"> 5</a></span>
+<span class="normal"><a href="#__codelineno-24-6"> 6</a></span>
+<span class="normal"><a href="#__codelineno-24-7"> 7</a></span>
+<span class="normal"><a href="#__codelineno-24-8"> 8</a></span>
+<span class="normal"><a href="#__codelineno-24-9"> 9</a></span>
+<span class="normal"><a href="#__codelineno-24-10">10</a></span>
+<span class="normal"><a href="#__codelineno-24-11">11</a></span>
+<span class="normal"><a href="#__codelineno-24-12">12</a></span>
+<span class="normal"><a href="#__codelineno-24-13">13</a></span>
+<span class="normal"><a href="#__codelineno-24-14">14</a></span>
+<span class="normal"><a href="#__codelineno-24-15">15</a></span>
+<span class="normal"><a href="#__codelineno-24-16">16</a></span>
+<span class="normal"><a href="#__codelineno-24-17">17</a></span>
+<span class="normal"><a href="#__codelineno-24-18">18</a></span>
+<span class="normal"><a href="#__codelineno-24-19">19</a></span>
+<span class="normal"><a href="#__codelineno-24-20">20</a></span>
+<span class="normal"><a href="#__codelineno-24-21">21</a></span>
+<span class="normal"><a href="#__codelineno-24-22">22</a></span>
+<span class="normal"><a href="#__codelineno-24-23">23</a></span>
+<span class="normal"><a href="#__codelineno-24-24">24</a></span>
+<span class="normal"><a href="#__codelineno-24-25">25</a></span>
+<span class="normal"><a href="#__codelineno-24-26">26</a></span>
+<span class="normal"><a href="#__codelineno-24-27">27</a></span>
+<span class="normal"><a href="#__codelineno-24-28">28</a></span>
+<span class="normal"><a href="#__codelineno-24-29">29</a></span>
+<span class="normal"><a href="#__codelineno-24-30">30</a></span>
+<span class="normal"><a href="#__codelineno-24-31">31</a></span>
+<span class="normal"><a href="#__codelineno-24-32">32</a></span>
+<span class="normal"><a href="#__codelineno-24-33">33</a></span>
+<span class="normal"><a href="#__codelineno-24-34">34</a></span>
+<span class="normal"><a href="#__codelineno-24-35">35</a></span>
+<span class="normal"><a href="#__codelineno-24-36">36</a></span>
+<span class="normal"><a href="#__codelineno-24-37">37</a></span>
+<span class="normal"><a href="#__codelineno-24-38">38</a></span>
+<span class="normal"><a href="#__codelineno-24-39">39</a></span>
+<span class="normal"><a href="#__codelineno-24-40">40</a></span>
+<span class="normal"><a href="#__codelineno-24-41">41</a></span>
+<span class="normal"><a href="#__codelineno-24-42">42</a></span>
+<span class="normal"><a href="#__codelineno-24-43">43</a></span>
+<span class="normal"><a href="#__codelineno-24-44">44</a></span>
+<span class="normal"><a href="#__codelineno-24-45">45</a></span>
+<span class="normal"><a href="#__codelineno-24-46">46</a></span>
+<span class="normal"><a href="#__codelineno-24-47">47</a></span></pre></div></td><td class="code"><div><pre><span></span><code><span id="__span-24-1"><a id="__codelineno-24-1" name="__codelineno-24-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">inference</span><span class="p">(</span>
+</span><span id="__span-24-2"><a id="__codelineno-24-2" name="__codelineno-24-2"></a>    <span class="bp">self</span><span class="p">,</span>
+</span><span id="__span-24-3"><a id="__codelineno-24-3" name="__codelineno-24-3"></a>    <span class="n">images</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
+</span><span id="__span-24-4"><a id="__codelineno-24-4" name="__codelineno-24-4"></a>    <span class="n">proposals</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
+</span><span id="__span-24-5"><a id="__codelineno-24-5" name="__codelineno-24-5"></a>    <span class="n">pred_cls_logits</span><span class="p">:</span> <span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">,</span>
+</span><span id="__span-24-6"><a id="__codelineno-24-6" name="__codelineno-24-6"></a>    <span class="n">test_score_thresh</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+</span><span id="__span-24-7"><a id="__codelineno-24-7" name="__codelineno-24-7"></a>    <span class="n">test_nms_thresh</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+</span><span id="__span-24-8"><a id="__codelineno-24-8" name="__codelineno-24-8"></a><span class="p">):</span>
+</span><span id="__span-24-9"><a id="__codelineno-24-9" name="__codelineno-24-9"></a>    <span class="c1"># The second stage inference in Faster R-CNN is quite straightforward:</span>
+</span><span id="__span-24-10"><a id="__codelineno-24-10" name="__codelineno-24-10"></a>    <span class="c1"># combine proposals from all FPN levels and perform a *class-specific</span>
+</span><span id="__span-24-11"><a id="__codelineno-24-11" name="__codelineno-24-11"></a>    <span class="c1"># NMS*. There would have been more steps here if we further refined</span>
+</span><span id="__span-24-12"><a id="__codelineno-24-12" name="__codelineno-24-12"></a>    <span class="c1"># RPN proposals by predicting box regression deltas.</span>
+</span><span id="__span-24-13"><a id="__codelineno-24-13" name="__codelineno-24-13"></a>
+</span><span id="__span-24-14"><a id="__codelineno-24-14" name="__codelineno-24-14"></a>    <span class="c1"># Use `[0]` to remove the batch dimension.</span>
+</span><span id="__span-24-15"><a id="__codelineno-24-15" name="__codelineno-24-15"></a>    <span class="n">proposals</span> <span class="o">=</span> <span class="p">{</span><span class="n">level_name</span><span class="p">:</span> <span class="n">prop</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="k">for</span> <span class="n">level_name</span><span class="p">,</span> <span class="n">prop</span> <span class="ow">in</span> <span class="n">proposals</span><span class="o">.</span><span class="n">items</span><span class="p">()}</span>
+</span><span id="__span-24-16"><a id="__codelineno-24-16" name="__codelineno-24-16"></a>    <span class="n">pred_boxes</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_cat_across_fpn_levels</span><span class="p">(</span><span class="n">proposals</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+</span><span id="__span-24-17"><a id="__codelineno-24-17" name="__codelineno-24-17"></a>
+</span><span id="__span-24-18"><a id="__codelineno-24-18" name="__codelineno-24-18"></a>    <span class="c1">######################################################################</span>
+</span><span id="__span-24-19"><a id="__codelineno-24-19" name="__codelineno-24-19"></a>    <span class="c1"># Faster R-CNN inference, perform the following steps in order:</span>
+</span><span id="__span-24-20"><a id="__codelineno-24-20" name="__codelineno-24-20"></a>    <span class="c1">#   1. Get the most confident predicted class and score for every box.</span>
+</span><span id="__span-24-21"><a id="__codelineno-24-21" name="__codelineno-24-21"></a>    <span class="c1">#      Note that the &quot;score&quot; of any class (including background) is its</span>
+</span><span id="__span-24-22"><a id="__codelineno-24-22" name="__codelineno-24-22"></a>    <span class="c1">#      probability after applying C+1 softmax.</span>
+</span><span id="__span-24-23"><a id="__codelineno-24-23" name="__codelineno-24-23"></a>    <span class="c1">#</span>
+</span><span id="__span-24-24"><a id="__codelineno-24-24" name="__codelineno-24-24"></a>    <span class="c1">#   2. Only retain prediction that have a confidence score higher than</span>
+</span><span id="__span-24-25"><a id="__codelineno-24-25" name="__codelineno-24-25"></a>    <span class="c1">#      provided threshold in arguments.</span>
+</span><span id="__span-24-26"><a id="__codelineno-24-26" name="__codelineno-24-26"></a>    <span class="c1">#</span>
+</span><span id="__span-24-27"><a id="__codelineno-24-27" name="__codelineno-24-27"></a>    <span class="c1"># NOTE: `pred_classes` may contain background as ID = 0 (based on how</span>
+</span><span id="__span-24-28"><a id="__codelineno-24-28" name="__codelineno-24-28"></a>    <span class="c1"># the classifier was supervised in `forward`). Remember to shift the</span>
+</span><span id="__span-24-29"><a id="__codelineno-24-29" name="__codelineno-24-29"></a>    <span class="c1"># predicted IDs such that model outputs ID (0-19) for 20 VOC classes.</span>
+</span><span id="__span-24-30"><a id="__codelineno-24-30" name="__codelineno-24-30"></a>    <span class="c1">######################################################################</span>
+</span><span id="__span-24-31"><a id="__codelineno-24-31" name="__codelineno-24-31"></a>    <span class="n">pred_scores</span><span class="p">,</span> <span class="n">pred_classes</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="kc">None</span>
+</span><span id="__span-24-32"><a id="__codelineno-24-32" name="__codelineno-24-32"></a>    <span class="c1"># Replace &quot;pass&quot; statement with your code</span>
+</span><span id="__span-24-33"><a id="__codelineno-24-33" name="__codelineno-24-33"></a>    <span class="n">scores</span><span class="o">=</span><span class="n">pred_cls_logits</span><span class="o">.</span><span class="n">softmax</span><span class="p">(</span><span class="n">dim</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+</span><span id="__span-24-34"><a id="__codelineno-24-34" name="__codelineno-24-34"></a>    <span class="n">pred_scores</span><span class="p">,</span><span class="n">pred_classes</span><span class="o">=</span><span class="n">scores</span><span class="o">.</span><span class="n">max</span><span class="p">(</span><span class="n">dim</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+</span><span id="__span-24-35"><a id="__codelineno-24-35" name="__codelineno-24-35"></a>    <span class="n">pred_classes</span><span class="o">-=</span><span class="mi">1</span>
+</span><span id="__span-24-36"><a id="__codelineno-24-36" name="__codelineno-24-36"></a>    <span class="n">idx</span><span class="o">=</span><span class="p">(</span><span class="n">pred_scores</span><span class="o">&gt;</span><span class="n">test_score_thresh</span><span class="p">)</span> <span class="o">&amp;</span> <span class="p">(</span><span class="n">pred_classes</span><span class="o">!=-</span><span class="mi">1</span><span class="p">)</span>
+</span><span id="__span-24-37"><a id="__codelineno-24-37" name="__codelineno-24-37"></a>    <span class="n">pred_scores</span><span class="o">=</span><span class="n">pred_scores</span><span class="p">[</span><span class="n">idx</span><span class="p">]</span>
+</span><span id="__span-24-38"><a id="__codelineno-24-38" name="__codelineno-24-38"></a>    <span class="n">pred_classes</span><span class="o">=</span><span class="n">pred_classes</span><span class="p">[</span><span class="n">idx</span><span class="p">]</span>
+</span><span id="__span-24-39"><a id="__codelineno-24-39" name="__codelineno-24-39"></a>    <span class="n">pred_boxes</span><span class="o">=</span><span class="n">pred_boxes</span><span class="p">[</span><span class="n">idx</span><span class="p">]</span>
+</span><span id="__span-24-40"><a id="__codelineno-24-40" name="__codelineno-24-40"></a>
+</span><span id="__span-24-41"><a id="__codelineno-24-41" name="__codelineno-24-41"></a>    <span class="n">keep</span> <span class="o">=</span> <span class="n">class_spec_nms</span><span class="p">(</span>
+</span><span id="__span-24-42"><a id="__codelineno-24-42" name="__codelineno-24-42"></a>        <span class="n">pred_boxes</span><span class="p">,</span> <span class="n">pred_scores</span><span class="p">,</span> <span class="n">pred_classes</span><span class="p">,</span> <span class="n">iou_threshold</span><span class="o">=</span><span class="n">test_nms_thresh</span>
+</span><span id="__span-24-43"><a id="__codelineno-24-43" name="__codelineno-24-43"></a>    <span class="p">)</span>
+</span><span id="__span-24-44"><a id="__codelineno-24-44" name="__codelineno-24-44"></a>    <span class="n">pred_boxes</span> <span class="o">=</span> <span class="n">pred_boxes</span><span class="p">[</span><span class="n">keep</span><span class="p">]</span>
+</span><span id="__span-24-45"><a id="__codelineno-24-45" name="__codelineno-24-45"></a>    <span class="n">pred_classes</span> <span class="o">=</span> <span class="n">pred_classes</span><span class="p">[</span><span class="n">keep</span><span class="p">]</span>
+</span><span id="__span-24-46"><a id="__codelineno-24-46" name="__codelineno-24-46"></a>    <span class="n">pred_scores</span> <span class="o">=</span> <span class="n">pred_scores</span><span class="p">[</span><span class="n">keep</span><span class="p">]</span>
+</span><span id="__span-24-47"><a id="__codelineno-24-47" name="__codelineno-24-47"></a>    <span class="k">return</span> <span class="n">pred_boxes</span><span class="p">,</span> <span class="n">pred_classes</span><span class="p">,</span> <span class="n">pred_scores</span>
+</span></code></pre></div></td></tr></table></div>
+<h4 id="testing_1">Testing</h4>
+<p>我们已经实现了 <code>Faster R-CNN</code> 的所有部分，接下来就可以训练、测试、评估。我训练的网络最终的<code>mAP = 39.15%</code>，略逊于<code>FCOS</code>。</p>
 
 
 
